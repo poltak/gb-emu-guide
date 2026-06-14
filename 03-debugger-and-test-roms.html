@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3. Debugger & Test ROM Harness</title>
+
+<style>
+  :root { color-scheme: light dark; --w: 920px; --muted: #666; --line: #d7d7d7; --accent: #2b6cb0; }
+  body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.55; margin: 0; padding: 0; }
+  main { max-width: var(--w); margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  header { border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: 1rem; }
+  h1 { line-height: 1.1; margin: 0 0 .5rem; }
+  h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+  h3 { margin-top: 1.35rem; }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: color-mix(in srgb, currentColor 8%, transparent); padding: .08rem .25rem; border-radius: .25rem; }
+  pre { overflow-x: auto; padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: color-mix(in srgb, currentColor 5%, transparent); }
+  .nav { display: flex; gap: .75rem; flex-wrap: wrap; font-size: .95rem; margin-top: .75rem; }
+  .note { border-left: 4px solid var(--accent); padding: .75rem 1rem; background: color-mix(in srgb, var(--accent) 8%, transparent); margin: 1rem 0; }
+  .muted { color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .card { border: 1px solid var(--line); border-radius: .65rem; padding: 1rem; }
+  .done { font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid var(--line); padding: .5rem; text-align: left; vertical-align: top; }
+  th { background: color-mix(in srgb, currentColor 7%, transparent); }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem; font-size: .85rem; margin-right: .25rem; }
+</style>
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<h1>3. Debugger & Test ROM Harness</h1>
+<nav class="nav"><a href="index.html">Index</a><a href="sources.html">Sources</a><a href="02-cpu.html">← Previous: 2. SM83 CPU Core</a><a href="04-timer-interrupts-serial.html">Next: 4. Timer, Interrupts & Serial →</a></nav>
+</header>
+<p><span class="pill">validation infrastructure</span> Add visibility before the emulator gets complex.</p>
+
+<h2>Goal</h2>
+<p>Create a CLI debugger and test-ROM harness so failures become inspectable instead of mystical.</p>
+
+<h2>Source-backed facts</h2>
+<ul>
+  <li>Blargg's mirrored test ROM collection includes CPU instruction, timing, memory timing, interrupt timing, sound, OAM bug, and halt bug ROM groups <a href="sources.html#blargg">[blargg]</a>.</li>
+  <li>Mooneye Test Suite provides acceptance tests and documents a pass/fail protocol using register values, serial output, and <code>LD B,B</code> debug-breakpoint opcodes <a href="sources.html#mooneye">[mooneye]</a>.</li>
+  <li>The Game Boy serial registers are <code>SB</code> at <code>FF01</code> and <code>SC</code> at <code>FF02</code>; transfer completion clears SC bit 7 and requests a serial interrupt in hardware behavior <a href="sources.html#pandocs-serial">[pandocs-serial]</a>.</li>
+</ul>
+
+<h2>Debugger commands</h2>
+<pre><code>step [n]        execute n CPU instructions
+regs            print AF BC DE HL SP PC IME flags
+mem ADDR LEN    dump memory through the bus
+break ADDR      set breakpoint
+run             run until breakpoint, stop, or max cycles
+trace on/off    print one line per instruction
+serial          print captured serial bytes
+</code></pre>
+
+<h2>Development steps</h2>
+<ol>
+  <li>Add a trace formatter: <code>PC AF BC DE HL SP opcode cycles</code>.</li>
+  <li>Add a max-instruction guard to <code>run</code> so infinite loops do not hang your shell.</li>
+  <li>Add a serial capture hook. For early test ROMs, it is acceptable to capture writes to SB when SC starts an internal transfer; refine timing later against the serial reference <a href="sources.html#pandocs-serial">[pandocs-serial]</a>.</li>
+  <li>Add optional breakpoint-on-opcode <code>0x40</code> (<code>LD B,B</code>) for Mooneye-style debug breakpoints; Mooneye documents this convention for emulator pass/fail detection <a href="sources.html#mooneye">[mooneye]</a>.</li>
+  <li>Add a script or Make target: <code>make test-rom ROM=...</code>.</li>
+</ol>
+
+<h2>Test-ROM ladder</h2>
+<ol>
+  <li>Run tiny home-made ROMs first: one that writes bytes to serial, one that loops forever, one that calls/returns.</li>
+  <li>Run Blargg <code>cpu_instrs</code> after enough CPU instructions exist <a href="sources.html#blargg">[blargg]</a>.</li>
+  <li>Run Mooneye acceptance tests in small groups; use its documented pass/fail protocol to classify results <a href="sources.html#mooneye">[mooneye]</a>.</li>
+  <li>Record failures in a plain text file, but do not turn the plan into a compatibility scoreboard too early.</li>
+</ol>
+
+<h2>Stop condition</h2>
+<p>You can run a ROM from the CLI, inspect registers/memory, capture serial output, and stop safely on breakpoints or instruction-count limits.</p>
+</main>
+</body>
+</html>

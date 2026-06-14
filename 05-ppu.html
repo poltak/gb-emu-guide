@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5. PPU / Graphics</title>
+
+<style>
+  :root { color-scheme: light dark; --w: 920px; --muted: #666; --line: #d7d7d7; --accent: #2b6cb0; }
+  body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.55; margin: 0; padding: 0; }
+  main { max-width: var(--w); margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  header { border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: 1rem; }
+  h1 { line-height: 1.1; margin: 0 0 .5rem; }
+  h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+  h3 { margin-top: 1.35rem; }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: color-mix(in srgb, currentColor 8%, transparent); padding: .08rem .25rem; border-radius: .25rem; }
+  pre { overflow-x: auto; padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: color-mix(in srgb, currentColor 5%, transparent); }
+  .nav { display: flex; gap: .75rem; flex-wrap: wrap; font-size: .95rem; margin-top: .75rem; }
+  .note { border-left: 4px solid var(--accent); padding: .75rem 1rem; background: color-mix(in srgb, var(--accent) 8%, transparent); margin: 1rem 0; }
+  .muted { color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .card { border: 1px solid var(--line); border-radius: .65rem; padding: 1rem; }
+  .done { font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid var(--line); padding: .5rem; text-align: left; vertical-align: top; }
+  th { background: color-mix(in srgb, currentColor 7%, transparent); }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem; font-size: .85rem; margin-right: .25rem; }
+</style>
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<h1>5. PPU / Graphics</h1>
+<nav class="nav"><a href="index.html">Index</a><a href="sources.html">Sources</a><a href="04-timer-interrupts-serial.html">← Previous: 4. Timer, Interrupts & Serial</a><a href="06-cartridge-mappers.html">Next: 6. Cartridge Mappers →</a></nav>
+</header>
+<p><span class="pill">hardware + implementation</span> Build graphics in layers: framebuffer first, timing accuracy later.</p>
+
+<h2>Goal</h2>
+<p>Render a DMG framebuffer: background first, then window, sprites, scanline stepping, VBlank, STAT behavior, and visual tests.</p>
+
+<h2>Source-backed facts</h2>
+<ul>
+  <li>A frame has 154 scanlines; the first 144 are drawn to the screen <a href="sources.html#pandocs-rendering">[pandocs-rendering]</a>.</li>
+  <li>Pan Docs describes PPU modes 2, 3, 0, and 1, including mode durations and video-memory accessibility implications <a href="sources.html#pandocs-rendering">[pandocs-rendering]</a>.</li>
+  <li>VRAM tile data at <code>$8000-$97FF</code> contains 384 tiles, each 16 bytes, with 8×8 pixels at 2 bits per pixel <a href="sources.html#pandocs-tile-data">[pandocs-tile-data]</a>.</li>
+  <li>OAM stores 40 movable objects, with a hardware limit of ten objects displayed per scanline <a href="sources.html#pandocs-oam">[pandocs-oam]</a>.</li>
+  <li>DMG background/object palette registers map color indices to white, light gray, dark gray, and black <a href="sources.html#pandocs-palettes">[pandocs-palettes]</a>.</li>
+  <li>dmg-acid2 is designed to verify DMG PPU emulation and says a simple line-based renderer is sufficient for its output; it is not a T-cycle torture test <a href="sources.html#dmg-acid2">[dmg-acid2]</a>.</li>
+</ul>
+
+<h2>Development phases</h2>
+<h3>Phase A: framebuffer and tile decoder</h3>
+<ol>
+  <li>Add <code>uint32_t framebuffer[160 * 144]</code> or an indexed grayscale buffer.</li>
+  <li>Write a function that decodes one 8-pixel tile row from two tile bytes; Pan Docs defines the two-byte-per-row bitplane format <a href="sources.html#pandocs-tile-data">[pandocs-tile-data]</a>.</li>
+  <li>Unit-test tile decoding with hand-picked bytes.</li>
+</ol>
+
+<h3>Phase B: background rendering</h3>
+<ol>
+  <li>Implement BGP palette conversion.</li>
+  <li>Render one scanline of background using SCX/SCY, tile map selection, and tile-data addressing mode.</li>
+  <li>Ignore mid-scanline changes at first. Capture known limitations in comments.</li>
+</ol>
+
+<h3>Phase C: PPU stepping</h3>
+<ol>
+  <li>Tick the PPU after each CPU instruction using elapsed cycles converted to dots.</li>
+  <li>Track LY and mode transitions.</li>
+  <li>Request VBlank interrupt when entering VBlank; the VBlank interrupt bit is defined in IE/IF <a href="sources.html#pandocs-interrupts">[pandocs-interrupts]</a>.</li>
+  <li>Render scanlines as they complete.</li>
+</ol>
+
+<h3>Phase D: window and sprites</h3>
+<ol>
+  <li>Add window rendering after background.</li>
+  <li>Add OAM scan and sprite rendering with X/Y offsets, tile number, flip bits, palette selection, transparency, and priority.</li>
+  <li>Respect the ten-objects-per-scanline selection limit from the OAM reference <a href="sources.html#pandocs-oam">[pandocs-oam]</a>.</li>
+</ol>
+
+<h3>Phase E: visual tests</h3>
+<ol>
+  <li>Write framebuffer dumps as PNG or PPM from the CLI.</li>
+  <li>Run dmg-acid2 and compare the output against its reference image expectations <a href="sources.html#dmg-acid2">[dmg-acid2]</a>.</li>
+</ol>
+
+<h2>Stop condition</h2>
+<p>A simple ROM produces visible background output, VBlank advances frames, and you can dump a framebuffer image from the CLI.</p>
+</main>
+</body>
+</html>

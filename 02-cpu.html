@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2. SM83 CPU Core</title>
+
+<style>
+  :root { color-scheme: light dark; --w: 920px; --muted: #666; --line: #d7d7d7; --accent: #2b6cb0; }
+  body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.55; margin: 0; padding: 0; }
+  main { max-width: var(--w); margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  header { border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: 1rem; }
+  h1 { line-height: 1.1; margin: 0 0 .5rem; }
+  h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+  h3 { margin-top: 1.35rem; }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: color-mix(in srgb, currentColor 8%, transparent); padding: .08rem .25rem; border-radius: .25rem; }
+  pre { overflow-x: auto; padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: color-mix(in srgb, currentColor 5%, transparent); }
+  .nav { display: flex; gap: .75rem; flex-wrap: wrap; font-size: .95rem; margin-top: .75rem; }
+  .note { border-left: 4px solid var(--accent); padding: .75rem 1rem; background: color-mix(in srgb, var(--accent) 8%, transparent); margin: 1rem 0; }
+  .muted { color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .card { border: 1px solid var(--line); border-radius: .65rem; padding: 1rem; }
+  .done { font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid var(--line); padding: .5rem; text-align: left; vertical-align: top; }
+  th { background: color-mix(in srgb, currentColor 7%, transparent); }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem; font-size: .85rem; margin-right: .25rem; }
+</style>
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<h1>2. SM83 CPU Core</h1>
+<nav class="nav"><a href="index.html">Index</a><a href="sources.html">Sources</a><a href="01-cartridge-and-bus.html">← Previous: 1. Cartridge Header & Memory Bus</a><a href="03-debugger-and-test-roms.html">Next: 3. Debugger & Test ROM Harness →</a></nav>
+</header>
+<p><span class="pill">hardware + implementation</span> Implement the SM83 CPU one instruction family at a time, with flag tests before test ROMs.</p>
+
+<h2>Goal</h2>
+<p>Build <code>gb_cpu_step</code>: fetch an opcode from the bus, execute it, update registers/flags/PC/SP, and return elapsed cycles.</p>
+
+<h2>Source-backed facts</h2>
+<ul>
+  <li>The CPU register pairs are AF, BC, DE, HL, plus SP and PC; most pairs can be accessed as 16-bit or split 8-bit registers <a href="sources.html#pandocs-cpu-regs">[pandocs-cpu-regs]</a>.</li>
+  <li>The flags in F are Z, N, H, C in bits 7, 6, 5, 4 respectively <a href="sources.html#pandocs-cpu-regs">[pandocs-cpu-regs]</a>.</li>
+  <li>RGBDS documents opcode descriptions, byte lengths, cycles, and flag effects; gbdev also provides compact opcode tables <a href="sources.html#rgbds-gbz80">[rgbds-gbz80]</a> <a href="sources.html#gb-opcodes">[gb-opcodes]</a>.</li>
+</ul>
+
+<h2>CPU state</h2>
+<pre><code>struct gb_cpu {
+  uint8_t a, f, b, c, d, e, h, l;
+  uint16_t sp, pc;
+  bool ime;
+  bool ime_enable_pending;
+  bool halted;
+};
+</code></pre>
+
+<h2>Development phases</h2>
+<h3>Phase A: fetch/decode skeleton</h3>
+<ol>
+  <li>Add register pair helpers: AF, BC, DE, HL getters/setters.</li>
+  <li>Mask the lower nibble of F whenever AF/F is written; only flag bits 7-4 are meaningful per Pan Docs <a href="sources.html#pandocs-cpu-regs">[pandocs-cpu-regs]</a>.</li>
+  <li>Implement <code>NOP</code>, immediate loads, <code>JP a16</code>, <code>JR e8</code>, and <code>XOR A</code>.</li>
+  <li>Return cycles according to the opcode reference <a href="sources.html#rgbds-gbz80">[rgbds-gbz80]</a>.</li>
+</ol>
+
+<h3>Phase B: arithmetic and flags</h3>
+<ol>
+  <li>Write helper functions for add, adc, sub, sbc, and, or, xor, cp.</li>
+  <li>Test every helper for zero, carry, half-carry, and subtract flag behavior.</li>
+  <li>Add INC/DEC tests separately; they have different carry behavior than ADD/SUB according to opcode flag tables <a href="sources.html#gb-opcodes">[gb-opcodes]</a>.</li>
+</ol>
+
+<h3>Phase C: stack, calls, returns, and branches</h3>
+<ol>
+  <li>Implement PUSH/POP with bus writes/reads through SP.</li>
+  <li>Implement CALL, RET, RST, and conditional variants.</li>
+  <li>Test PC/SP after each stack operation with tiny byte programs in fake ROM.</li>
+</ol>
+
+<h3>Phase D: full unprefixed + CB-prefixed tables</h3>
+<ol>
+  <li>Complete all non-CB opcodes.</li>
+  <li>Complete CB rotate/shift/bit/res/set families.</li>
+  <li>Keep unimplemented opcodes loud: fail fast with opcode and PC in the CLI/debugger.</li>
+</ol>
+
+<h2>Tests to write</h2>
+<ul>
+  <li>Register-pair setters preserve expected high/low bytes.</li>
+  <li>Flag helper tests for representative boundary cases: <code>0x0F + 1</code>, <code>0xFF + 1</code>, <code>0x10 - 1</code>, <code>0 - 1</code>.</li>
+  <li>Instruction tests that execute tiny ROM byte arrays and assert registers/PC/SP/cycles.</li>
+</ul>
+
+<h2>Stop condition</h2>
+<p>Your CPU can execute small hand-written byte programs through the bus and has passing unit tests for flags, jumps, stack operations, and a meaningful subset of loads/arithmetic.</p>
+
+<h2>Notes</h2>
+<ul>
+  <li>Do not optimize dispatch yet. A big <code>switch</code> is readable and excellent for learning.</li>
+  <li>Keep cycle counts as data near the implementation or test expectations. You will revisit timing later.</li>
+</ul>
+</main>
+</body>
+</html>

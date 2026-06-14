@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6. Cartridge Mappers</title>
+
+<style>
+  :root { color-scheme: light dark; --w: 920px; --muted: #666; --line: #d7d7d7; --accent: #2b6cb0; }
+  body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.55; margin: 0; padding: 0; }
+  main { max-width: var(--w); margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  header { border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: 1rem; }
+  h1 { line-height: 1.1; margin: 0 0 .5rem; }
+  h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+  h3 { margin-top: 1.35rem; }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: color-mix(in srgb, currentColor 8%, transparent); padding: .08rem .25rem; border-radius: .25rem; }
+  pre { overflow-x: auto; padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: color-mix(in srgb, currentColor 5%, transparent); }
+  .nav { display: flex; gap: .75rem; flex-wrap: wrap; font-size: .95rem; margin-top: .75rem; }
+  .note { border-left: 4px solid var(--accent); padding: .75rem 1rem; background: color-mix(in srgb, var(--accent) 8%, transparent); margin: 1rem 0; }
+  .muted { color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .card { border: 1px solid var(--line); border-radius: .65rem; padding: 1rem; }
+  .done { font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid var(--line); padding: .5rem; text-align: left; vertical-align: top; }
+  th { background: color-mix(in srgb, currentColor 7%, transparent); }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem; font-size: .85rem; margin-right: .25rem; }
+</style>
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<h1>6. Cartridge Mappers</h1>
+<nav class="nav"><a href="index.html">Index</a><a href="sources.html">Sources</a><a href="05-ppu.html">← Previous: 5. PPU / Graphics</a><a href="07-joypad.html">Next: 7. Joypad Input →</a></nav>
+</header>
+<p><span class="pill">hardware + implementation</span> Expand from ROM-only cartridges to banked cartridges.</p>
+
+<h2>Goal</h2>
+<p>Add a mapper abstraction, then implement MBC1 first. Later add MBC3 and MBC5 when actual games or tests demand them.</p>
+
+<h2>Source-backed facts</h2>
+<ul>
+  <li>Pan Docs says <code>0000-7FFF</code> and <code>A000-BFFF</code> address external cartridge hardware; writes to the ROM area control MBC hardware when present <a href="sources.html#pandocs-memory">[pandocs-memory]</a>.</li>
+  <li>MBC1 uses reads in <code>0000-3FFF</code> and <code>4000-7FFF</code> for ROM banking and uses writes to ranges such as <code>0000-1FFF</code> for RAM enable and <code>2000-3FFF</code> for ROM bank number <a href="sources.html#pandocs-mbc1">[pandocs-mbc1]</a>.</li>
+  <li>MBC1 external RAM is mapped at <code>A000-BFFF</code> when present and enabled <a href="sources.html#pandocs-mbc1">[pandocs-mbc1]</a>.</li>
+</ul>
+
+<h2>Mapper interface</h2>
+<pre><code>struct gb_mapper_ops {
+  uint8_t (*read_rom)(struct gb_cart *, uint16_t addr);
+  void    (*write_rom)(struct gb_cart *, uint16_t addr, uint8_t value);
+  uint8_t (*read_ram)(struct gb_cart *, uint16_t addr);
+  void    (*write_ram)(struct gb_cart *, uint16_t addr, uint8_t value);
+};
+</code></pre>
+
+<h2>Development steps</h2>
+<ol>
+  <li>Move ROM-only behavior behind mapper ops without changing external bus behavior.</li>
+  <li>Add header-based mapper selection. Reject unsupported mapper types with a clear message.</li>
+  <li>Implement MBC1 RAM enable.</li>
+  <li>Implement MBC1 lower ROM bank register and bank 0 remapping behavior according to the MBC1 reference <a href="sources.html#pandocs-mbc1">[pandocs-mbc1]</a>.</li>
+  <li>Implement upper bank bits and banking mode.</li>
+  <li>Implement cartridge RAM allocation, enable/disable behavior, and optional save-file persistence.</li>
+  <li>Add tests with synthetic ROM data where each bank contains its bank number. Reads should prove the selected bank is mapped.</li>
+</ol>
+
+<h2>Stop condition</h2>
+<p>A synthetic MBC1 ROM can switch banks correctly, and a simple MBC1 game or test ROM reaches code beyond bank 1 without crashing.</p>
+
+<h2>Notes</h2>
+<ul>
+  <li>Do not implement every mapper up front. MBC1 first gives the architecture something real to prove.</li>
+  <li>Save RAM persistence is a frontend concern; the core can expose RAM bytes and dirty state.</li>
+</ul>
+</main>
+</body>
+</html>

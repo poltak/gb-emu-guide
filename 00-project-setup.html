@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>0. Project Setup & Architecture</title>
+
+<style>
+  :root { color-scheme: light dark; --w: 920px; --muted: #666; --line: #d7d7d7; --accent: #2b6cb0; }
+  body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.55; margin: 0; padding: 0; }
+  main { max-width: var(--w); margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  header { border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: 1rem; }
+  h1 { line-height: 1.1; margin: 0 0 .5rem; }
+  h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+  h3 { margin-top: 1.35rem; }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: color-mix(in srgb, currentColor 8%, transparent); padding: .08rem .25rem; border-radius: .25rem; }
+  pre { overflow-x: auto; padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: color-mix(in srgb, currentColor 5%, transparent); }
+  .nav { display: flex; gap: .75rem; flex-wrap: wrap; font-size: .95rem; margin-top: .75rem; }
+  .note { border-left: 4px solid var(--accent); padding: .75rem 1rem; background: color-mix(in srgb, var(--accent) 8%, transparent); margin: 1rem 0; }
+  .muted { color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .card { border: 1px solid var(--line); border-radius: .65rem; padding: 1rem; }
+  .done { font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid var(--line); padding: .5rem; text-align: left; vertical-align: top; }
+  th { background: color-mix(in srgb, currentColor 7%, transparent); }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem; font-size: .85rem; margin-right: .25rem; }
+</style>
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<h1>0. Project Setup & Architecture</h1>
+<nav class="nav"><a href="index.html">Index</a><a href="sources.html">Sources</a><a href="01-cartridge-and-bus.html">Next: 1. Cartridge Header & Memory Bus →</a></nav>
+</header>
+<p><span class="pill">implementation synthesis</span> Set up a tiny C project whose core can run from both a CLI and, later, a browser.</p>
+
+<h2>Goal</h2>
+<p>Create the skeleton: build system, core state type, bus API stubs, cartridge loading API, unit test runner, and a CLI placeholder.</p>
+
+<h2>Source-backed constraints</h2>
+<ul>
+  <li>Target the monochrome Game Boy first; the hardware references here use DMG behavior unless a page explicitly says CGB. Pan Docs separates CGB-only details across pages such as memory, palettes, and boot behavior <a href="sources.html#pandocs-memory">[pandocs-memory]</a> <a href="sources.html#pandocs-palettes">[pandocs-palettes]</a>.</li>
+  <li>The CPU commonly hands off to cartridge code at <code>$0100</code> after the boot ROM unmaps itself, which is why many emulators begin cartridge execution there when skipping the boot ROM <a href="sources.html#pandocs-power">[pandocs-power]</a>.</li>
+</ul>
+
+<h2>Suggested files</h2>
+<pre><code>include/gb/gb.h
+include/gb/cart.h
+include/gb/bus.h
+src/core/gb.c
+src/core/cart.c
+src/core/bus.c
+src/cli/main.c
+tests/unit/test_smoke.c
+Makefile or CMakeLists.txt
+</code></pre>
+
+<h2>Development steps</h2>
+<ol>
+  <li>Create the project directories and a build that produces <code>gb-cli</code> plus unit tests.</li>
+  <li>Define <code>struct gb</code> as the owned emulator state. Keep it opaque to users of the public API if you want freedom to reorganize internals.</li>
+  <li>Add <code>gb_init</code>, <code>gb_reset</code>, <code>gb_step</code>, and <code>gb_run_frame</code> as API placeholders. They can return “not implemented” or zero cycles for now.</li>
+  <li>Add integer typedef discipline: use <code>uint8_t</code>, <code>uint16_t</code>, <code>uint32_t</code>; avoid plain <code>int</code> for hardware state.</li>
+  <li>Add a <code>GB_ASSERT</code> or test macro setup. Keep tests runnable with one command.</li>
+  <li>Add a CLI that accepts a ROM path but only prints the file size and exits for now.</li>
+</ol>
+
+<h2>Tests to write</h2>
+<ul>
+  <li>Smoke test: <code>gb_init</code> zeroes or initializes all fields predictably.</li>
+  <li>Smoke test: CLI exits with usage when no ROM is provided.</li>
+  <li>Smoke test: CLI returns a clear error for a missing ROM file.</li>
+</ul>
+
+<h2>Stop condition</h2>
+<p>You can run one command that builds the CLI and unit tests; the CLI accepts a ROM path without trying to emulate it yet.</p>
+
+<h2>Notes</h2>
+<ul>
+  <li>Do not add SDL, audio, threads, or browser-specific code yet.</li>
+  <li>Resist generating a whole opcode table now. First make a clean place for it to live.</li>
+</ul>
+</main>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4. Timer, Interrupts & Serial</title>
+
+<style>
+  :root { color-scheme: light dark; --w: 920px; --muted: #666; --line: #d7d7d7; --accent: #2b6cb0; }
+  body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.55; margin: 0; padding: 0; }
+  main { max-width: var(--w); margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  header { border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: 1rem; }
+  h1 { line-height: 1.1; margin: 0 0 .5rem; }
+  h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+  h3 { margin-top: 1.35rem; }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: color-mix(in srgb, currentColor 8%, transparent); padding: .08rem .25rem; border-radius: .25rem; }
+  pre { overflow-x: auto; padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: color-mix(in srgb, currentColor 5%, transparent); }
+  .nav { display: flex; gap: .75rem; flex-wrap: wrap; font-size: .95rem; margin-top: .75rem; }
+  .note { border-left: 4px solid var(--accent); padding: .75rem 1rem; background: color-mix(in srgb, var(--accent) 8%, transparent); margin: 1rem 0; }
+  .muted { color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .card { border: 1px solid var(--line); border-radius: .65rem; padding: 1rem; }
+  .done { font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid var(--line); padding: .5rem; text-align: left; vertical-align: top; }
+  th { background: color-mix(in srgb, currentColor 7%, transparent); }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem; font-size: .85rem; margin-right: .25rem; }
+</style>
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<h1>4. Timer, Interrupts & Serial</h1>
+<nav class="nav"><a href="index.html">Index</a><a href="sources.html">Sources</a><a href="03-debugger-and-test-roms.html">← Previous: 3. Debugger & Test ROM Harness</a><a href="05-ppu.html">Next: 5. PPU / Graphics →</a></nav>
+</header>
+<p><span class="pill">hardware + implementation</span> Add the timing hardware that turns CPU-only execution into a system.</p>
+
+<h2>Goal</h2>
+<p>Implement DIV/TIMA/TMA/TAC, IF/IE/IME interrupt dispatch, EI/DI/RETI behavior, HALT basics, and serial output good enough for tests.</p>
+
+<h2>Source-backed facts</h2>
+<ul>
+  <li><code>DIV</code> is the divider register at <code>FF04</code>; writing any value resets it to <code>$00</code> <a href="sources.html#pandocs-timer">[pandocs-timer]</a>.</li>
+  <li><code>TIMA</code> increments according to <code>TAC</code>; on overflow it is reset to <code>TMA</code> and requests an interrupt <a href="sources.html#pandocs-timer">[pandocs-timer]</a>.</li>
+  <li><code>IE</code> at <code>FFFF</code> and <code>IF</code> at <code>FF0F</code> contain VBlank, LCD, Timer, Serial, and Joypad interrupt bits <a href="sources.html#pandocs-interrupts">[pandocs-interrupts]</a>.</li>
+  <li><code>IME</code> controls whether interrupt handlers are called; <code>ei</code> takes effect after one instruction <a href="sources.html#pandocs-interrupts">[pandocs-interrupts]</a>.</li>
+</ul>
+
+<h2>Development steps</h2>
+<ol>
+  <li>Define a central time unit. I recommend tracking CPU machine cycles in the CPU and converting to dots where the PPU needs it; Pan Docs defines dots and M-cycle relationships in rendering docs <a href="sources.html#pandocs-rendering">[pandocs-rendering]</a>.</li>
+  <li>After each instruction, call <code>gb_timer_tick(gb, cycles)</code>.</li>
+  <li>Implement DIV as a counter-derived register, not as a standalone byte if you want easier timing later.</li>
+  <li>Implement TAC frequency selection using Pan Docs' table <a href="sources.html#pandocs-timer">[pandocs-timer]</a>.</li>
+  <li>Implement IF bit requests from timer overflow and serial transfer completion.</li>
+  <li>Before fetching the next opcode, service the highest-priority enabled interrupt when IME, IE, and IF allow it. Pan Docs describes interrupt handling and vectors <a href="sources.html#pandocs-interrupts">[pandocs-interrupts]</a>.</li>
+  <li>Implement <code>EI</code>, <code>DI</code>, <code>RETI</code>, and basic <code>HALT</code>. Leave the HALT bug as a later accuracy pass unless a test ROM requires it.</li>
+</ol>
+
+<h2>Tests to write</h2>
+<ul>
+  <li>Writing to DIV resets the visible DIV value.</li>
+  <li>TIMA increments at each TAC-selected frequency.</li>
+  <li>TIMA overflow reloads TMA and sets IF Timer bit.</li>
+  <li>Interrupt service clears IF bit, clears IME, pushes PC, and jumps to the correct vector.</li>
+  <li>EI does not enable interrupts until after the following instruction.</li>
+</ul>
+
+<h2>Stop condition</h2>
+<p>Timer unit tests pass, a tiny ROM can trigger a timer interrupt, and serial output from simple test ROMs is visible in the CLI.</p>
+</main>
+</body>
+</html>

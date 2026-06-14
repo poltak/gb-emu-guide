@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1. Cartridge Header & Memory Bus</title>
+
+<style>
+  :root { color-scheme: light dark; --w: 920px; --muted: #666; --line: #d7d7d7; --accent: #2b6cb0; }
+  body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.55; margin: 0; padding: 0; }
+  main { max-width: var(--w); margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  header { border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: 1rem; }
+  h1 { line-height: 1.1; margin: 0 0 .5rem; }
+  h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+  h3 { margin-top: 1.35rem; }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: color-mix(in srgb, currentColor 8%, transparent); padding: .08rem .25rem; border-radius: .25rem; }
+  pre { overflow-x: auto; padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: color-mix(in srgb, currentColor 5%, transparent); }
+  .nav { display: flex; gap: .75rem; flex-wrap: wrap; font-size: .95rem; margin-top: .75rem; }
+  .note { border-left: 4px solid var(--accent); padding: .75rem 1rem; background: color-mix(in srgb, var(--accent) 8%, transparent); margin: 1rem 0; }
+  .muted { color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .card { border: 1px solid var(--line); border-radius: .65rem; padding: 1rem; }
+  .done { font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid var(--line); padding: .5rem; text-align: left; vertical-align: top; }
+  th { background: color-mix(in srgb, currentColor 7%, transparent); }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem; font-size: .85rem; margin-right: .25rem; }
+</style>
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<h1>1. Cartridge Header & Memory Bus</h1>
+<nav class="nav"><a href="index.html">Index</a><a href="sources.html">Sources</a><a href="00-project-setup.html">← Previous: 0. Project Setup & Architecture</a><a href="02-cpu.html">Next: 2. SM83 CPU Core →</a></nav>
+</header>
+<p><span class="pill">hardware + implementation</span> Load ROM bytes, parse enough of the cartridge header to know what you have, and route CPU memory accesses through a bus.</p>
+
+<h2>Goal</h2>
+<p>Implement ROM-only cartridges, the core address map, read/write helpers, and basic memory-map tests.</p>
+
+<h2>Source-backed facts</h2>
+<ul>
+  <li>The Game Boy has a 16-bit address bus used for ROM, RAM, and I/O <a href="sources.html#pandocs-memory">[pandocs-memory]</a>.</li>
+  <li>The base memory map includes fixed ROM at <code>0000-3FFF</code>, switchable ROM at <code>4000-7FFF</code>, VRAM at <code>8000-9FFF</code>, external cartridge RAM at <code>A000-BFFF</code>, WRAM at <code>C000-DFFF</code>, echo RAM, OAM, I/O, HRAM, and IE at <code>FFFF</code> <a href="sources.html#pandocs-memory">[pandocs-memory]</a>.</li>
+  <li>The cartridge header lives at <code>0100-014F</code> and contains entry/checksum/cart type/ROM/RAM size information <a href="sources.html#pandocs-memory">[pandocs-memory]</a>.</li>
+</ul>
+
+<h2>Recommended API</h2>
+<pre><code>uint8_t  gb_bus_read8(struct gb *gb, uint16_t addr);
+void     gb_bus_write8(struct gb *gb, uint16_t addr, uint8_t value);
+uint16_t gb_bus_read16(struct gb *gb, uint16_t addr);
+void     gb_bus_write16(struct gb *gb, uint16_t addr, uint16_t value);
+
+int gb_cart_load(struct gb_cart *cart, const uint8_t *rom, size_t rom_size);
+uint8_t gb_cart_read(struct gb_cart *cart, uint16_t addr);
+void gb_cart_write(struct gb_cart *cart, uint16_t addr, uint8_t value);
+</code></pre>
+
+<h2>Development steps</h2>
+<ol>
+  <li>Create <code>gb_cart</code> with ROM pointer/owned buffer, size, title string, cartridge type byte, ROM size byte, RAM size byte.</li>
+  <li>Parse the header fields without interpreting every possible cart type yet.</li>
+  <li>Support ROM-only reads from <code>0000-7FFF</code>. For now, reject unsupported mapper types at load time.</li>
+  <li>Add internal arrays for VRAM, WRAM, OAM, HRAM, and one-byte IE. Stub I/O registers in a small <code>io[0x80]</code> array until later modules own them.</li>
+  <li>Implement echo RAM as a mirror of <code>C000-DDFF</code>; Pan Docs identifies <code>E000-FDFF</code> as echo RAM and says Nintendo prohibited use of this area <a href="sources.html#pandocs-memory">[pandocs-memory]</a>.</li>
+  <li>Make <code>FEA0-FEFF</code> reads return a consistent value and writes ignored for now; Pan Docs labels it “Not Usable” <a href="sources.html#pandocs-memory">[pandocs-memory]</a>.</li>
+  <li>Implement little-endian <code>read16/write16</code> by composing two 8-bit bus operations. This is implementation structure; validate instruction behavior later against opcode docs.</li>
+</ol>
+
+<h2>Tests to write</h2>
+<ul>
+  <li>ROM bank 0 reads return bytes from <code>0000-3FFF</code>.</li>
+  <li>ROM-only bank 1 reads return bytes from <code>4000-7FFF</code>.</li>
+  <li>WRAM writes at <code>C000</code> can be read back.</li>
+  <li>Echo read at <code>E000</code> mirrors <code>C000</code>.</li>
+  <li>HRAM writes at <code>FF80</code> can be read back.</li>
+  <li>IE write at <code>FFFF</code> can be read back.</li>
+</ul>
+
+<h2>Stop condition</h2>
+<p>A hand-made fake ROM can be loaded, header fields printed by the CLI, and unit tests prove basic bus regions behave as expected.</p>
+</main>
+</body>
+</html>

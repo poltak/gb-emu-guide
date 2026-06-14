@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Boy Emulator Plan Sources</title>
+
+<style>
+  :root { color-scheme: light dark; --w: 920px; --muted: #666; --line: #d7d7d7; --accent: #2b6cb0; }
+  body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.55; margin: 0; padding: 0; }
+  main { max-width: var(--w); margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  header { border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: 1rem; }
+  h1 { line-height: 1.1; margin: 0 0 .5rem; }
+  h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+  h3 { margin-top: 1.35rem; }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: color-mix(in srgb, currentColor 8%, transparent); padding: .08rem .25rem; border-radius: .25rem; }
+  pre { overflow-x: auto; padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: color-mix(in srgb, currentColor 5%, transparent); }
+  .nav { display: flex; gap: .75rem; flex-wrap: wrap; font-size: .95rem; margin-top: .75rem; }
+  .note { border-left: 4px solid var(--accent); padding: .75rem 1rem; background: color-mix(in srgb, var(--accent) 8%, transparent); margin: 1rem 0; }
+  .muted { color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .card { border: 1px solid var(--line); border-radius: .65rem; padding: 1rem; }
+  .done { font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid var(--line); padding: .5rem; text-align: left; vertical-align: top; }
+  th { background: color-mix(in srgb, currentColor 7%, transparent); }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem; font-size: .85rem; margin-right: .25rem; }
+</style>
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<h1>Game Boy Emulator Plan Sources</h1>
+<nav class="nav"><a href="index.html">Index</a></nav>
+</header>
+<p>Central source hub for the Game Boy emulator plans. Each plan links here rather than repeating raw URLs everywhere.</p>
+
+<h2>Trust levels</h2>
+<ul>
+  <li><strong>Canonical/community reference:</strong> maintained documentation widely used by GB emulator and homebrew developers.</li>
+  <li><strong>Tool/test source:</strong> test ROMs or tool documentation used to verify implementation behavior.</li>
+  <li><strong>Implementation synthesis:</strong> planning guidance in these docs; useful, but not a hardware source.</li>
+</ul>
+
+<h2>Core hardware references</h2>
+<table>
+  <tr><th>ID</th><th>Trust</th><th>Source</th><th>Use in plans</th></tr>
+  <tr id="pandocs"><td>pandocs</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/pandocs/">Pan Docs</a></td><td>Primary Game Boy hardware reference.</td></tr>
+  <tr id="pandocs-memory"><td>pandocs-memory</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/pandocs/Memory_Map.html">Pan Docs: Memory Map</a></td><td>Address map, cartridge ROM/RAM regions, VRAM, WRAM, OAM, IO, HRAM, IE.</td></tr>
+  <tr id="pandocs-power"><td>pandocs-power</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/pandocs/Power_Up_Sequence.html">Pan Docs: Power-Up Sequence</a></td><td>Boot ROM handoff and why cartridge execution is commonly treated as starting at <code>$0100</code>.</td></tr>
+  <tr id="pandocs-cpu-regs"><td>pandocs-cpu-regs</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/pandocs/CPU_Registers_and_Flags.html">Pan Docs: CPU Registers and Flags</a></td><td>AF/BC/DE/HL/SP/PC and Z/N/H/C flag meanings.</td></tr>
+  <tr id="rgbds-gbz80"><td>rgbds-gbz80</td><td>Canonical/community reference</td><td><a href="https://rgbds.gbdev.io/docs/v0.9.4/gbz80.7">RGBDS: gbz80 CPU opcode reference</a></td><td>Instruction descriptions, byte lengths, cycles, and flag effects.</td></tr>
+  <tr id="gb-opcodes"><td>gb-opcodes</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/gb-opcodes/optables/">gbdev opcode tables</a></td><td>Compact SM83 opcode table for implementation checking.</td></tr>
+  <tr id="pandocs-timer"><td>pandocs-timer</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/pandocs/Timer_and_Divider_Registers.html">Pan Docs: Timer and Divider Registers</a></td><td>DIV, TIMA, TMA, TAC behavior and frequencies.</td></tr>
+  <tr id="pandocs-interrupts"><td>pandocs-interrupts</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/pandocs/Interrupts.html">Pan Docs: Interrupts</a></td><td>IME, IE/IF registers, interrupt request/service behavior, vectors, and EI delay.</td></tr>
+  <tr id="pandocs-serial"><td>pandocs-serial</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/pandocs/Serial_Data_Transfer_(Link_Cable).html">Pan Docs: Serial Data Transfer</a></td><td>SB/SC behavior and serial transfer completion; useful for test ROM output.</td></tr>
+  <tr id="pandocs-rendering"><td>pandocs-rendering</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/pandocs/Rendering.html">Pan Docs: Rendering overview</a></td><td>Frame/scanline structure, PPU modes, dot timing, 160-pixel visible width, VBlank period.</td></tr>
+  <tr id="pandocs-tile-data"><td>pandocs-tile-data</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/pandocs/Tile_Data.html">Pan Docs: Tile Data</a></td><td>VRAM tile format, 8×8 tiles, 2bpp data, signed/unsigned tile addressing.</td></tr>
+  <tr id="pandocs-oam"><td>pandocs-oam</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/pandocs/OAM.html">Pan Docs: OAM</a></td><td>Sprite/OAM layout, 40 objects, ten-object-per-scanline limit, object attributes.</td></tr>
+  <tr id="pandocs-palettes"><td>pandocs-palettes</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/pandocs/Palettes.html">Pan Docs: Palettes</a></td><td>DMG BGP/OBP palette behavior and grayscale mapping.</td></tr>
+  <tr id="pandocs-joypad"><td>pandocs-joypad</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/pandocs/Joypad_Input.html">Pan Docs: Joypad Input</a></td><td>FF00 P1/JOYP button matrix, active-low button bits, selection bits.</td></tr>
+  <tr id="pandocs-mbc1"><td>pandocs-mbc1</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/pandocs/MBC1.html">Pan Docs: MBC1</a></td><td>MBC1 ROM/RAM banking behavior and register ranges.</td></tr>
+  <tr id="pandocs-audio"><td>pandocs-audio</td><td>Canonical/community reference</td><td><a href="https://gbdev.io/pandocs/Audio_Registers.html">Pan Docs: Audio Registers</a></td><td>NRxx register naming, global controls, channels, envelopes, sweep, period registers.</td></tr>
+</table>
+
+<h2>Test ROMs and validation sources</h2>
+<table>
+  <tr><th>ID</th><th>Trust</th><th>Source</th><th>Use in plans</th></tr>
+  <tr id="blargg"><td>blargg</td><td>Tool/test source</td><td><a href="https://github.com/retrio/gb-test-roms">retrio/gb-test-roms: Blargg's Gameboy hardware test ROMs mirror</a></td><td>CPU instruction, timing, memory timing, interrupt, sound, and related test ROMs.</td></tr>
+  <tr id="mooneye"><td>mooneye</td><td>Tool/test source</td><td><a href="https://github.com/Gekkio/mooneye-test-suite">Gekkio/mooneye-test-suite</a></td><td>Acceptance tests and documented pass/fail protocol using registers, serial, and debug breakpoint opcode.</td></tr>
+  <tr id="dmg-acid2"><td>dmg-acid2</td><td>Tool/test source</td><td><a href="https://github.com/mattcurrie/dmg-acid2">mattcurrie/dmg-acid2</a></td><td>Visual PPU test for DMG emulator rendering.</td></tr>
+</table>
+
+<h2>WebAssembly sources</h2>
+<table>
+  <tr><th>ID</th><th>Trust</th><th>Source</th><th>Use in plans</th></tr>
+  <tr id="emscripten-tutorial"><td>emscripten-tutorial</td><td>Tool documentation</td><td><a href="https://emscripten.org/docs/getting_started/Tutorial.html">Emscripten Tutorial</a></td><td>Compiling C/C++ to JS/WASM with <code>emcc</code> and generating HTML/WASM output.</td></tr>
+  <tr id="emscripten-js"><td>emscripten-js</td><td>Tool documentation</td><td><a href="https://emscripten.org/docs/porting/connecting_cpp_and_javascript/Interacting-with-code.html">Emscripten: Interacting with code</a></td><td>Calling compiled C functions from JavaScript using exported functions, <code>ccall</code>, and <code>cwrap</code>.</td></tr>
+</table>
+
+<h2>Source-use rule for this plan set</h2>
+<p>Hardware facts should trace to Pan Docs or RGBDS/gbdev opcode tables. Validation claims should trace to the test ROM repositories. Build/tooling claims about browser compilation should trace to Emscripten docs. Sequencing, file layout, and “do this before that” advice is implementation synthesis.</p>
+</main>
+</body>
+</html>

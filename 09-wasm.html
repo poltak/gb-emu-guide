@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>9. WebAssembly Frontend</title>
+
+<style>
+  :root { color-scheme: light dark; --w: 920px; --muted: #666; --line: #d7d7d7; --accent: #2b6cb0; }
+  body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.55; margin: 0; padding: 0; }
+  main { max-width: var(--w); margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  header { border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: 1rem; }
+  h1 { line-height: 1.1; margin: 0 0 .5rem; }
+  h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+  h3 { margin-top: 1.35rem; }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: color-mix(in srgb, currentColor 8%, transparent); padding: .08rem .25rem; border-radius: .25rem; }
+  pre { overflow-x: auto; padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: color-mix(in srgb, currentColor 5%, transparent); }
+  .nav { display: flex; gap: .75rem; flex-wrap: wrap; font-size: .95rem; margin-top: .75rem; }
+  .note { border-left: 4px solid var(--accent); padding: .75rem 1rem; background: color-mix(in srgb, var(--accent) 8%, transparent); margin: 1rem 0; }
+  .muted { color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .card { border: 1px solid var(--line); border-radius: .65rem; padding: 1rem; }
+  .done { font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid var(--line); padding: .5rem; text-align: left; vertical-align: top; }
+  th { background: color-mix(in srgb, currentColor 7%, transparent); }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem; font-size: .85rem; margin-right: .25rem; }
+</style>
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<h1>9. WebAssembly Frontend</h1>
+<nav class="nav"><a href="index.html">Index</a><a href="sources.html">Sources</a><a href="08-apu.html">← Previous: 8. APU / Sound</a></nav>
+</header>
+<p><span class="pill">tooling + implementation</span> Compile the C core to WebAssembly only after the core API is clean.</p>
+
+<h2>Goal</h2>
+<p>Create a browser frontend that loads ROM bytes, calls the emulator core, renders the framebuffer to canvas, sends keyboard input to the core, and eventually plays audio.</p>
+
+<h2>Source-backed facts</h2>
+<ul>
+  <li>Emscripten's tutorial says <code>emcc</code> can compile C/C++ to JavaScript and WebAssembly outputs, and can generate HTML output for browser testing <a href="sources.html#emscripten-tutorial">[emscripten-tutorial]</a>.</li>
+  <li>Emscripten documents calling compiled C functions from JavaScript with exported functions and runtime helpers such as <code>ccall</code>/<code>cwrap</code> <a href="sources.html#emscripten-js">[emscripten-js]</a>.</li>
+</ul>
+
+<h2>Core API to expose</h2>
+<pre><code>gb_handle gb_create(void);
+void gb_destroy(gb_handle gb);
+int gb_load_rom_bytes(gb_handle gb, const uint8_t *data, size_t len);
+void gb_reset(gb_handle gb);
+void gb_run_frame(gb_handle gb);
+const uint32_t *gb_framebuffer(gb_handle gb);
+void gb_set_button(gb_handle gb, int button, int pressed);
+</code></pre>
+
+<h2>Development steps</h2>
+<ol>
+  <li>Make sure the core has no file I/O, SDL calls, terminal reads, or platform-specific timing.</li>
+  <li>Add a WASM-specific wrapper file that exposes a small C ABI. Keep this wrapper thin.</li>
+  <li>Compile a tiny <code>hello emulator</code> build first: create/destroy instance and return a version string.</li>
+  <li>Export only the functions JavaScript needs. Emscripten requires exported functions/runtime methods to survive optimization when called from JS <a href="sources.html#emscripten-js">[emscripten-js]</a>.</li>
+  <li>Implement ROM upload: JS reads a local file into a <code>Uint8Array</code>, allocates WASM memory, copies bytes, calls <code>gb_load_rom_bytes</code>.</li>
+  <li>Implement the render loop: call <code>gb_run_frame</code>, copy framebuffer pixels into <code>ImageData</code>, draw to a canvas.</li>
+  <li>Map keyboard events to <code>gb_set_button</code>.</li>
+  <li>Serve the output over a local HTTP server for testing; Emscripten notes browser limitations around loading generated files directly from <code>file://</code> in some cases <a href="sources.html#emscripten-tutorial">[emscripten-tutorial]</a>.</li>
+</ol>
+
+<h2>Stop condition</h2>
+<p>A browser page can load a ROM file, run frames, display the framebuffer, and receive keyboard input without changing emulator core code.</p>
+
+<h2>Notes</h2>
+<ul>
+  <li>The browser frontend should be dumb. It owns file upload, canvas, input, and audio device plumbing. The C core owns emulation.</li>
+  <li>If the core API feels awkward in WASM, fix the core boundary rather than piling glue code into JavaScript.</li>
+</ul>
+</main>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8. APU / Sound</title>
+
+<style>
+  :root { color-scheme: light dark; --w: 920px; --muted: #666; --line: #d7d7d7; --accent: #2b6cb0; }
+  body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.55; margin: 0; padding: 0; }
+  main { max-width: var(--w); margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  header { border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: 1rem; }
+  h1 { line-height: 1.1; margin: 0 0 .5rem; }
+  h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+  h3 { margin-top: 1.35rem; }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: color-mix(in srgb, currentColor 8%, transparent); padding: .08rem .25rem; border-radius: .25rem; }
+  pre { overflow-x: auto; padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: color-mix(in srgb, currentColor 5%, transparent); }
+  .nav { display: flex; gap: .75rem; flex-wrap: wrap; font-size: .95rem; margin-top: .75rem; }
+  .note { border-left: 4px solid var(--accent); padding: .75rem 1rem; background: color-mix(in srgb, var(--accent) 8%, transparent); margin: 1rem 0; }
+  .muted { color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .card { border: 1px solid var(--line); border-radius: .65rem; padding: 1rem; }
+  .done { font-weight: 700; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid var(--line); padding: .5rem; text-align: left; vertical-align: top; }
+  th { background: color-mix(in srgb, currentColor 7%, transparent); }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem; font-size: .85rem; margin-right: .25rem; }
+</style>
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<h1>8. APU / Sound</h1>
+<nav class="nav"><a href="index.html">Index</a><a href="sources.html">Sources</a><a href="07-joypad.html">← Previous: 7. Joypad Input</a><a href="09-wasm.html">Next: 9. WebAssembly Frontend →</a></nav>
+</header>
+<p><span class="pill">hardware + implementation</span> Add sound late, deliberately, and behind a sample buffer API.</p>
+
+<h2>Goal</h2>
+<p>Stub APU registers early enough that games do not explode, then later implement the four DMG channels and expose generated samples to the frontend.</p>
+
+<h2>Source-backed facts</h2>
+<ul>
+  <li>Pan Docs describes audio registers using the <code>NRxy</code> naming convention, with channel-specific and global control registers <a href="sources.html#pandocs-audio">[pandocs-audio]</a>.</li>
+  <li><code>NR52</code> at <code>FF26</code> controls audio master on/off and exposes channel-on status bits <a href="sources.html#pandocs-audio">[pandocs-audio]</a>.</li>
+  <li>Blargg's mirrored collection includes DMG and CGB sound test folders, useful after an initial APU exists <a href="sources.html#blargg">[blargg]</a>.</li>
+</ul>
+
+<h2>Development phases</h2>
+<h3>Phase A: register stubs</h3>
+<ol>
+  <li>Route <code>FF10-FF26</code> and <code>FF30-FF3F</code> through an APU module.</li>
+  <li>Return plausible register values and preserve writes where appropriate.</li>
+  <li>Keep the emulator playable without audio output.</li>
+</ol>
+
+<h3>Phase B: sample pipeline</h3>
+<ol>
+  <li>Define frontend-neutral output: signed 16-bit stereo samples or float stereo samples.</li>
+  <li>Add <code>gb_audio_pop_samples</code> or a callback-free ring buffer.</li>
+  <li>Choose a host sample rate, then resample/mix from emulator time into host samples.</li>
+</ol>
+
+<h3>Phase C: channels</h3>
+<ol>
+  <li>Implement channel 2 square wave first; it is simpler than channel 1 because it lacks sweep.</li>
+  <li>Add channel 1 sweep.</li>
+  <li>Add channel 3 wave RAM playback.</li>
+  <li>Add channel 4 noise.</li>
+  <li>Add envelope, length counters, panning, and master volume according to the audio register reference <a href="sources.html#pandocs-audio">[pandocs-audio]</a>.</li>
+</ol>
+
+<h2>Stop condition</h2>
+<p>Games still run with APU registers handled, and later, Blargg sound tests can produce meaningful pass/fail output.</p>
+
+<h2>Notes</h2>
+<ul>
+  <li>Sound is easy to underestimate. Treat silence-with-register-stubs as a valid early milestone.</li>
+  <li>Do not let audio timing destabilize CPU/PPU progress; add it after visual playability.</li>
+</ul>
+</main>
+</body>
+</html>
